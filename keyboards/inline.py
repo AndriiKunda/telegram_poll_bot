@@ -1,0 +1,88 @@
+from aiogram.filters.callback_data import CallbackData
+from aiogram.types import InlineKeyboardMarkup
+from aiogram.utils.keyboard import InlineKeyboardBuilder
+
+import texts
+from services.formatting import yes_no
+
+
+class MenuCb(CallbackData, prefix="m"):
+    action: str  # new | list
+
+
+class SettingsCb(CallbackData, prefix="s"):
+    field: str  # anon | multi | next
+
+
+class ScheduleTypeCb(CallbackData, prefix="st"):
+    value: str  # once | weekly
+
+
+class DayCb(CallbackData, prefix="d"):
+    day: int  # 0..6
+
+
+class ConfirmCb(CallbackData, prefix="c"):
+    action: str  # create | abort
+
+
+class CancelPollCb(CallbackData, prefix="cp"):
+    poll_id: int
+    step: str  # ask | yes | no
+
+
+def main_menu_kb() -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.button(text=texts.BTN_NEW, callback_data=MenuCb(action="new"))
+    builder.button(text=texts.BTN_LIST, callback_data=MenuCb(action="list"))
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def settings_kb(is_anonymous: bool, allows_multiple_answers: bool) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.button(text=texts.BTN_ANON.format(value=yes_no(is_anonymous)), callback_data=SettingsCb(field="anon"))
+    builder.button(
+        text=texts.BTN_MULTI.format(value=yes_no(allows_multiple_answers)), callback_data=SettingsCb(field="multi")
+    )
+    builder.button(text=texts.BTN_NEXT, callback_data=SettingsCb(field="next"))
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def schedule_type_kb() -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.button(text=texts.BTN_ONCE, callback_data=ScheduleTypeCb(value="once"))
+    builder.button(text=texts.BTN_WEEKLY, callback_data=ScheduleTypeCb(value="weekly"))
+    builder.adjust(2)
+    return builder.as_markup()
+
+
+def days_kb() -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    for day, label in enumerate(texts.WEEKDAYS_SHORT):
+        builder.button(text=label, callback_data=DayCb(day=day))
+    builder.adjust(7)
+    return builder.as_markup()
+
+
+def confirm_kb() -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.button(text=texts.BTN_CREATE, callback_data=ConfirmCb(action="create"))
+    builder.button(text=texts.BTN_ABORT, callback_data=ConfirmCb(action="abort"))
+    builder.adjust(2)
+    return builder.as_markup()
+
+
+def cancel_poll_kb(poll_id: int) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.button(text=texts.BTN_CANCEL_POLL, callback_data=CancelPollCb(poll_id=poll_id, step="ask"))
+    return builder.as_markup()
+
+
+def cancel_poll_confirm_kb(poll_id: int) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.button(text=texts.BTN_CANCEL_YES, callback_data=CancelPollCb(poll_id=poll_id, step="yes"))
+    builder.button(text=texts.BTN_CANCEL_NO, callback_data=CancelPollCb(poll_id=poll_id, step="no"))
+    builder.adjust(2)
+    return builder.as_markup()
