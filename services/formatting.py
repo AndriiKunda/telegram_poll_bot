@@ -1,3 +1,4 @@
+from collections.abc import Iterable, Mapping
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -7,6 +8,14 @@ from database.repository import Poll, ScheduleType
 
 def yes_no(value: bool) -> str:
     return texts.YES if value else texts.NO
+
+
+def group_title(chat_id: int, title: str | None) -> str:
+    return title or texts.GROUP_UNKNOWN.format(chat_id=chat_id)
+
+
+def format_groups(chat_ids: Iterable[int], titles: Mapping[int, str]) -> str:
+    return ", ".join(group_title(chat_id, titles.get(chat_id)) for chat_id in chat_ids)
 
 
 def format_datetime(value: datetime, tz: ZoneInfo) -> str:
@@ -31,6 +40,7 @@ def format_summary(
     options: list[str],
     is_anonymous: bool,
     allows_multiple_answers: bool,
+    groups: str,
     schedule: str,
 ) -> str:
     option_lines = "\n".join(
@@ -41,10 +51,16 @@ def format_summary(
         options=option_lines,
         anon=yes_no(is_anonymous),
         multi=yes_no(allows_multiple_answers),
+        groups=groups,
         schedule=schedule,
     )
 
 
-def format_poll_card(poll: Poll, tz: ZoneInfo) -> str:
+def format_poll_card(poll: Poll, tz: ZoneInfo, titles: Mapping[int, str]) -> str:
     schedule = format_schedule(poll.schedule_type, poll.day_of_week, poll.time_of_day, poll.run_at, tz)
-    return texts.POLL_CARD.format(poll_id=poll.id, question=poll.question, schedule=schedule)
+    return texts.POLL_CARD.format(
+        poll_id=poll.id,
+        question=poll.question,
+        schedule=schedule,
+        groups=format_groups(poll.target_chat_ids, titles),
+    )

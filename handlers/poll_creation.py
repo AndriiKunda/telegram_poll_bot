@@ -7,19 +7,29 @@ from aiogram.types import CallbackQuery, Message
 
 import texts
 from config import Settings
+from database.groups import GroupRepository, GroupStatus
 from database.repository import NewPoll, PollRepository, ScheduleType
 from keyboards.inline import (
     ConfirmCb,
     DayCb,
+    GroupPickCb,
     MenuCb,
     ScheduleTypeCb,
     SettingsCb,
     confirm_kb,
     days_kb,
+    group_pick_kb,
     schedule_type_kb,
     settings_kb,
 )
-from services.formatting import format_datetime, format_schedule, format_summary, yes_no
+from services.formatting import (
+    format_datetime,
+    format_groups,
+    format_schedule,
+    format_summary,
+    group_title,
+    yes_no,
+)
 from services.scheduler import PollScheduler
 from services.scheduling import compute_run_at, format_time_of_day, parse_time_of_day
 from services.validation import ValidationError, parse_time, validate_options, validate_question
@@ -30,6 +40,7 @@ router = Router(name="poll_creation")
 TEXT_STATES = (PollCreation.question, PollCreation.options, PollCreation.time)
 BUTTON_STATES = (
     PollCreation.settings,
+    PollCreation.groups,
     PollCreation.schedule_type,
     PollCreation.day_of_week,
     PollCreation.confirm,
@@ -47,7 +58,12 @@ def _run_at_for(data: dict[str, object], settings: Settings) -> datetime | None:
     )
 
 
-def _summary(data: dict[str, object], settings: Settings) -> str:
+async def _active_groups(groups: GroupRepository) -> list[tuple[int, str]]:
+    return [(group.chat_id, group_title(group.chat_id, group.title)) for group in await groups.list()]
+
+
+async def _summary(data: dict[str, object], settings: Settings, groups: GroupRepository) -> str:
+    chat_ids = list(data["selected_groups"])  # type: ignore[call-overload]
     schedule = format_schedule(
         ScheduleType(data["schedule_type"]),
         int(data["day_of_week"]),
@@ -60,6 +76,7 @@ def _summary(data: dict[str, object], settings: Settings) -> str:
         list(data["options"]),
         bool(data["is_anonymous"]),
         bool(data["allows_multiple_answers"]),
+        format_groups(chat_ids, await groups.titles(chat_ids)),
         schedule,
     )
 
@@ -71,20 +88,23 @@ async def cmd_cancel(message: Message, state: FSMContext) -> None:
     await state.clear()
     await message.answer(texts.CREATION_CANCELLED)
 
-async def start_creation(message: Message, state: FSMContext) -> None:
+async def start_creation(message: Message, state: FSMContext, groups: GroupRepository) -> None:
     await state.clear()
+    if not await groups.list():
+        await message.answer(texts.NO_GROUPS_YET)
+        return
     await state.set_state(PollCreation.question)
     await message.answer(texts.ASK_QUESTION)
 
 @router.message(Command("new"))
-async def cmd_new(message: Message, state: FSMContext) -> None:
-    await start_creation(message, state)
+async def cmd_new(message: Message, state: FSMContext, groups: GroupRepository) -> None:
+    await start_creation(message, state, groups)
 
 @router.callback_query(MenuCb.filter(F.action == "new"))
-async def cb_new(callback: CallbackQuery, state: FSMContext) -> None:
+async def cb_new(callback: CallbackQuery, state: FSMContext, groups: GroupRepository) -> None:
     await callback.answer()
     if isinstance(callback.message, Message):
-        await start_creation(callback.message, state)
+        await start_creation(callback.message, state, groups)
 
 
 @router.message(PollCreation.question, F.text)
@@ -110,7 +130,12 @@ async def got_options(message: Message, state: FSMContext, settings: Settings) -
     await message.answer(texts.ASK_SETTINGS, reply_markup=settings_kb(True, False))
 
 @router.callback_query(PollCreation.settings, SettingsCb.filter())
-async def cb_settings(callback: CallbackQuery, callback_data: SettingsCb, state: FSMContext) -> None:
+async def cb_settings(
+    callback: CallbackQuery,
+    callback_data: SettingsCb,
+    state: FSMContext,
+    groups: GroupRepository,
+) -> None:
     message = callback.message
     if not isinstance(message, Message):
         await callback.answer(texts.STALE_BUTTON)
@@ -128,13 +153,63 @@ async def cb_settings(callback: CallbackQuery, callback_data: SettingsCb, state:
             texts.SETTINGS_CHOSEN.format(anon=yes_no(is_anonymous), multi=yes_no(allows_multiple)),
             reply_markup=None,
         )
-        await state.set_state(PollCreation.schedule_type)
-        await message.answer(texts.ASK_SCHEDULE_TYPE, reply_markup=schedule_type_kb())
+        active = await _active_groups(groups)
+        if not active:
+            await state.clear()
+            await message.answer(texts.NO_GROUPS_YET)
+            await callback.answer()
+            return
+        selected = [active[0][0]] if len(active) == 1 else []
+        await state.update_data(selected_groups=selected)
+        await state.set_state(PollCreation.groups)
+        await message.answer(texts.ASK_GROUPS, reply_markup=group_pick_kb(active, set(selected)))
         await callback.answer()
         return
 
     await state.update_data(is_anonymous=is_anonymous, allows_multiple_answers=allows_multiple)
     await message.edit_reply_markup(reply_markup=settings_kb(is_anonymous, allows_multiple))
+    await callback.answer()
+
+
+@router.callback_query(PollCreation.groups, GroupPickCb.filter())
+async def cb_groups(
+    callback: CallbackQuery,
+    callback_data: GroupPickCb,
+    state: FSMContext,
+    groups: GroupRepository,
+) -> None:
+    message = callback.message
+    if not isinstance(message, Message):
+        await callback.answer(texts.STALE_BUTTON)
+        return
+    active = await _active_groups(groups)
+    active_ids = [chat_id for chat_id, _ in active]
+    data = await state.get_data()
+    selected = {chat_id for chat_id in data.get("selected_groups", []) if chat_id in active_ids}
+
+    if callback_data.action == "next":
+        if not selected:
+            await callback.answer(texts.ERR_NO_GROUP_SELECTED, show_alert=True)
+            return
+        chosen = [(chat_id, title) for chat_id, title in active if chat_id in selected]
+        await message.edit_text(
+            texts.GROUPS_CHOSEN.format(groups=", ".join(title for _, title in chosen)),
+            reply_markup=None,
+        )
+        await state.update_data(selected_groups=[chat_id for chat_id, _ in chosen])
+        await state.set_state(PollCreation.schedule_type)
+        await message.answer(texts.ASK_SCHEDULE_TYPE, reply_markup=schedule_type_kb())
+        await callback.answer()
+        return
+
+    if callback_data.action == "all":
+        selected = set() if len(selected) == len(active_ids) else set(active_ids)
+    elif callback_data.chat_id in selected:
+        selected.discard(callback_data.chat_id)
+    elif callback_data.chat_id in active_ids:
+        selected.add(callback_data.chat_id)
+    await state.update_data(selected_groups=[chat_id for chat_id in active_ids if chat_id in selected])
+    await message.edit_reply_markup(reply_markup=group_pick_kb(active, selected))
     await callback.answer()
 
 @router.callback_query(PollCreation.schedule_type, ScheduleTypeCb.filter())
@@ -164,7 +239,7 @@ async def cb_day(callback: CallbackQuery, callback_data: DayCb, state: FSMContex
     await callback.answer()
 
 @router.message(PollCreation.time, F.text)
-async def got_time(message: Message, state: FSMContext, settings: Settings) -> None:
+async def got_time(message: Message, state: FSMContext, settings: Settings, groups: GroupRepository) -> None:
     try:
         time_of_day = parse_time(message.text)
     except ValidationError as error:
@@ -173,7 +248,8 @@ async def got_time(message: Message, state: FSMContext, settings: Settings) -> N
     await state.update_data(time_of_day=format_time_of_day(time_of_day))
     await state.set_state(PollCreation.confirm)
     data = await state.get_data()
-    await message.answer(f"{texts.CONFIRM_HEADER}\n\n{_summary(data, settings)}", reply_markup=confirm_kb())
+    summary = await _summary(data, settings, groups)
+    await message.answer(f"{texts.CONFIRM_HEADER}\n\n{summary}", reply_markup=confirm_kb())
 
 
 @router.callback_query(PollCreation.confirm, ConfirmCb.filter(F.action == "create"))
@@ -182,6 +258,7 @@ async def cb_create(
     state: FSMContext,
     settings: Settings,
     repo: PollRepository,
+    groups: GroupRepository,
     poll_scheduler: PollScheduler,
 ) -> None:
     message = callback.message
@@ -190,8 +267,14 @@ async def cb_create(
         return
     data = await state.get_data()
     await state.clear()
+    active_ids = {group.chat_id for group in await groups.list([GroupStatus.ACTIVE])}
+    target_chat_ids = [chat_id for chat_id in data["selected_groups"] if chat_id in active_ids]
+    if not target_chat_ids:
+        await message.edit_reply_markup(reply_markup=None)
+        await callback.answer(texts.ERR_GROUPS_GONE, show_alert=True)
+        return
     new_poll = NewPoll(
-        target_chat_id=settings.group_id,
+        target_chat_ids=target_chat_ids,
         question=str(data["question"]),
         options=list(data["options"]),
         is_anonymous=bool(data["is_anonymous"]),
@@ -213,6 +296,7 @@ async def cb_create(
         texts.POLL_CREATED.format(
             poll_id=poll_id,
             schedule=format_schedule(poll.schedule_type, poll.day_of_week, poll.time_of_day, poll.run_at, settings.tz),
+            groups=format_groups(poll.target_chat_ids, await groups.titles(poll.target_chat_ids)),
             next_run=format_datetime(next_run, settings.tz) if next_run else "—",
         )
     )

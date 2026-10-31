@@ -20,7 +20,7 @@ class PollStatus(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class NewPoll:
-    target_chat_id: int
+    target_chat_ids: list[int]
     question: str
     options: list[str]
     is_anonymous: bool
@@ -35,7 +35,7 @@ class NewPoll:
 @dataclass(frozen=True, slots=True)
 class Poll:
     id: int
-    target_chat_id: int
+    target_chat_ids: list[int]
     question: str
     options: list[str]
     is_anonymous: bool
@@ -67,10 +67,10 @@ def _from_iso(value: str | None) -> datetime | None:
     return datetime.fromisoformat(value) if value is not None else None
 
 
-def _row_to_poll(row: aiosqlite.Row) -> Poll:
+def _row_to_poll(row: aiosqlite.Row, target_chat_ids: list[int]) -> Poll:
     return Poll(
         id=row["id"],
-        target_chat_id=row["target_chat_id"],
+        target_chat_ids=target_chat_ids,
         question=row["question"],
         options=json.loads(row["options"]),
         is_anonymous=bool(row["is_anonymous"]),
@@ -92,15 +92,16 @@ class PollRepository:
         self._conn = conn
 
     async def create_poll(self, poll: NewPoll, now: datetime) -> int:
+        if not poll.target_chat_ids:
+            raise ValueError("a poll needs at least one target group")
         cursor = await self._conn.execute(
             """
             INSERT INTO polls (
-                target_chat_id, question, options, is_anonymous, allows_multiple_answers,
+                question, options, is_anonymous, allows_multiple_answers,
                 schedule_type, day_of_week, time_of_day, run_at, status, created_by, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
-                poll.target_chat_id,
                 poll.question,
                 json.dumps(poll.options, ensure_ascii=False),
                 int(poll.is_anonymous),
@@ -114,21 +115,43 @@ class PollRepository:
                 _utc_iso(now),
             ),
         )
+        poll_id = cursor.lastrowid
+        assert poll_id is not None
+        await self._conn.executemany(
+            "INSERT INTO poll_groups (poll_id, chat_id) VALUES (?, ?)",
+            [(poll_id, chat_id) for chat_id in dict.fromkeys(poll.target_chat_ids)],
+        )
         await self._conn.commit()
-        assert cursor.lastrowid is not None
-        return cursor.lastrowid
+        return poll_id
+
+    async def _targets(self, poll_ids: list[int]) -> dict[int, list[int]]:
+        targets: dict[int, list[int]] = {poll_id: [] for poll_id in poll_ids}
+        if not poll_ids:
+            return targets
+        placeholders = ", ".join("?" for _ in poll_ids)
+        async with self._conn.execute(
+            f"SELECT poll_id, chat_id FROM poll_groups WHERE poll_id IN ({placeholders}) ORDER BY rowid",
+            poll_ids,
+        ) as cursor:
+            for row in await cursor.fetchall():
+                targets[row["poll_id"]].append(row["chat_id"])
+        return targets
 
     async def get_poll(self, poll_id: int) -> Poll | None:
         async with self._conn.execute("SELECT * FROM polls WHERE id = ?", (poll_id,)) as cursor:
             row = await cursor.fetchone()
-        return _row_to_poll(row) if row is not None else None
+        if row is None:
+            return None
+        targets = await self._targets([poll_id])
+        return _row_to_poll(row, targets[poll_id])
 
     async def list_active(self) -> list[Poll]:
         async with self._conn.execute(
             "SELECT * FROM polls WHERE status = ? ORDER BY id", (PollStatus.ACTIVE.value,)
         ) as cursor:
             rows = await cursor.fetchall()
-        return [_row_to_poll(row) for row in rows]
+        targets = await self._targets([row["id"] for row in rows])
+        return [_row_to_poll(row, targets[row["id"]]) for row in rows]
 
     async def update_status(
         self,
@@ -152,24 +175,19 @@ class PollRepository:
         chat_id: int,
         message_id: int,
         sent_at: datetime,
-        *,
-        new_status: PollStatus | None = None,
     ) -> None:
         sent_at_iso = _utc_iso(sent_at)
         await self._conn.execute(
             "INSERT INTO poll_sends (poll_id, chat_id, message_id, sent_at) VALUES (?, ?, ?, ?)",
             (poll_id, chat_id, message_id, sent_at_iso),
         )
-        await self._conn.execute(
-            "UPDATE polls SET last_sent_at = ?, last_error = NULL, status = COALESCE(?, status) WHERE id = ?",
-            (sent_at_iso, new_status.value if new_status else None, poll_id),
-        )
+        await self._conn.execute("UPDATE polls SET last_sent_at = ? WHERE id = ?", (sent_at_iso, poll_id))
         await self._conn.commit()
 
     async def record_error(
         self,
         poll_id: int,
-        error: str,
+        error: str | None,
         *,
         new_status: PollStatus | None = None,
     ) -> None:

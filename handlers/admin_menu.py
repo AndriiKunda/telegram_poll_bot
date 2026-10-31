@@ -1,13 +1,16 @@
 from aiogram import F, Router
+from aiogram.enums import ChatType
 from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
 import texts
 from config import Settings
+from database.groups import GroupRepository
 from database.repository import PollRepository, PollStatus
 from keyboards.inline import CancelPollCb, MenuCb, cancel_poll_confirm_kb, cancel_poll_kb, main_menu_kb
 from services.formatting import format_poll_card
+from services.access import Role
 from services.scheduler import PollScheduler
 
 router = Router(name="admin_menu")
@@ -21,29 +24,40 @@ async def cmd_start(message: Message, state: FSMContext) -> None:
 
 
 @router.message(Command("help"))
-async def cmd_help(message: Message) -> None:
-    await message.answer(texts.HELP)
+async def cmd_help(message: Message, role: Role) -> None:
+    await message.answer(texts.HELP + (texts.HELP_OWNER if role is Role.OWNER else ""))
 
 
-async def send_active_polls(message: Message, repo: PollRepository, settings: Settings) -> None:
+async def send_active_polls(
+    message: Message,
+    repo: PollRepository,
+    groups: GroupRepository,
+    settings: Settings,
+) -> None:
     polls = await repo.list_active()
     if not polls:
         await message.answer(texts.NO_ACTIVE_POLLS)
         return
+    titles = await groups.titles({chat_id for poll in polls for chat_id in poll.target_chat_ids})
     for poll in polls:
-        await message.answer(format_poll_card(poll, settings.tz), reply_markup=cancel_poll_kb(poll.id))
+        await message.answer(format_poll_card(poll, settings.tz, titles), reply_markup=cancel_poll_kb(poll.id))
 
 
 @router.message(Command("list"))
-async def cmd_list(message: Message, repo: PollRepository, settings: Settings) -> None:
-    await send_active_polls(message, repo, settings)
+async def cmd_list(message: Message, repo: PollRepository, groups: GroupRepository, settings: Settings) -> None:
+    await send_active_polls(message, repo, groups, settings)
 
 
 @router.callback_query(MenuCb.filter(F.action == "list"))
-async def cb_list(callback: CallbackQuery, repo: PollRepository, settings: Settings) -> None:
+async def cb_list(
+    callback: CallbackQuery,
+    repo: PollRepository,
+    groups: GroupRepository,
+    settings: Settings,
+) -> None:
     await callback.answer()
     if isinstance(callback.message, Message):
-        await send_active_polls(callback.message, repo, settings)
+        await send_active_polls(callback.message, repo, groups, settings)
 
 
 @router.callback_query(CancelPollCb.filter())
@@ -76,6 +90,6 @@ async def cb_stale(callback: CallbackQuery) -> None:
     await callback.answer(texts.STALE_BUTTON)
 
 
-@fallback_router.message()
+@fallback_router.message(F.chat.type == ChatType.PRIVATE)
 async def unknown_message(message: Message) -> None:
     await message.answer(texts.UNKNOWN_INPUT)

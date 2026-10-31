@@ -7,7 +7,9 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 import texts
 from config import Settings
+from database.groups import GroupRepository
 from database.repository import Poll, PollRepository, PollStatus, ScheduleType
+from services.access import AccessService
 from services.formatting import format_datetime
 from services.publisher import notify_admins, publish_poll
 from services.scheduling import RestoreAction, build_trigger, classify_restore
@@ -23,9 +25,18 @@ def job_id(poll_id: int) -> str:
 
 class PollScheduler:
 
-    def __init__(self, bot: Bot, repo: PollRepository, settings: Settings) -> None:
+    def __init__(
+        self,
+        bot: Bot,
+        repo: PollRepository,
+        groups: GroupRepository,
+        access: AccessService,
+        settings: Settings,
+    ) -> None:
         self._bot = bot
         self._repo = repo
+        self._groups = groups
+        self._access = access
         self._settings = settings
         self._scheduler = AsyncIOScheduler(timezone=settings.tz)
 
@@ -37,7 +48,7 @@ class PollScheduler:
             self._scheduler.shutdown(wait=False)
 
     async def _run(self, poll_id: int) -> None:
-        await publish_poll(self._bot, self._repo, self._settings.admin_ids, poll_id)
+        await publish_poll(self._bot, self._repo, self._groups, self._access, poll_id)
 
     def add_poll_job(self, poll: Poll) -> None:
         trigger = build_trigger(poll.schedule_type, poll.day_of_week, poll.time_of_day, poll.run_at, self._settings.tz)
@@ -101,6 +112,6 @@ class PollScheduler:
             await self._repo.record_error(poll.id, MISSED_ERROR, new_status=PollStatus.FAILED)
             await notify_admins(
                 self._bot,
-                self._settings.admin_ids,
+                await self._access.admin_ids(),
                 texts.ADMIN_MISSED.format(poll_id=poll.id, date=format_datetime(poll.run_at, self._settings.tz)),
             )

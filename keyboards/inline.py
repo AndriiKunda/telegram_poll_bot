@@ -86,3 +86,80 @@ def cancel_poll_confirm_kb(poll_id: int) -> InlineKeyboardMarkup:
     builder.button(text=texts.BTN_CANCEL_NO, callback_data=CancelPollCb(poll_id=poll_id, step="no"))
     builder.adjust(2)
     return builder.as_markup()
+
+
+class GroupPickCb(CallbackData, prefix="gp"):
+    chat_id: int
+    action: str  # toggle | all | next
+
+
+class GroupReviewCb(CallbackData, prefix="gr"):
+    chat_id: int
+    action: str  # approve | reject
+
+
+class GroupManageCb(CallbackData, prefix="gm"):
+    chat_id: int
+    step: str  # ask | yes | no
+
+
+class AdminManageCb(CallbackData, prefix="am"):
+    user_id: int
+    step: str  # ask | yes | no
+
+
+MAX_BUTTON_TITLE = 40
+
+
+def _short(title: str) -> str:
+    return title if len(title) <= MAX_BUTTON_TITLE else title[: MAX_BUTTON_TITLE - 1] + "…"
+
+
+def group_pick_kb(groups: list[tuple[int, str]], selected: set[int]) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    for chat_id, title in groups:
+        template = texts.BTN_GROUP_ON if chat_id in selected else texts.BTN_GROUP_OFF
+        builder.button(
+            text=template.format(title=_short(title)),
+            callback_data=GroupPickCb(chat_id=chat_id, action="toggle"),
+        )
+    builder.button(text=texts.BTN_ALL_GROUPS, callback_data=GroupPickCb(chat_id=0, action="all"))
+    builder.button(text=texts.BTN_NEXT, callback_data=GroupPickCb(chat_id=0, action="next"))
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def group_review_kb(chat_id: int) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.button(text=texts.BTN_GROUP_APPROVE, callback_data=GroupReviewCb(chat_id=chat_id, action="approve"))
+    builder.button(text=texts.BTN_GROUP_REJECT, callback_data=GroupReviewCb(chat_id=chat_id, action="reject"))
+    builder.adjust(2)
+    return builder.as_markup()
+
+
+def group_manage_kb(chat_id: int) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.button(text=texts.BTN_GROUP_REMOVE, callback_data=GroupManageCb(chat_id=chat_id, step="ask"))
+    return builder.as_markup()
+
+
+def group_manage_confirm_kb(chat_id: int) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.button(text=texts.BTN_GROUP_REMOVE_YES, callback_data=GroupManageCb(chat_id=chat_id, step="yes"))
+    builder.button(text=texts.BTN_GROUP_REMOVE_NO, callback_data=GroupManageCb(chat_id=chat_id, step="no"))
+    builder.adjust(2)
+    return builder.as_markup()
+
+
+def admin_manage_kb(user_id: int) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.button(text=texts.BTN_ADMIN_REMOVE, callback_data=AdminManageCb(user_id=user_id, step="ask"))
+    return builder.as_markup()
+
+
+def admin_manage_confirm_kb(user_id: int) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.button(text=texts.BTN_ADMIN_REMOVE_YES, callback_data=AdminManageCb(user_id=user_id, step="yes"))
+    builder.button(text=texts.BTN_ADMIN_REMOVE_NO, callback_data=AdminManageCb(user_id=user_id, step="no"))
+    builder.adjust(2)
+    return builder.as_markup()
