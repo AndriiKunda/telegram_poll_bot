@@ -125,9 +125,9 @@ async def got_options(message: Message, state: FSMContext, settings: Settings) -
     except ValidationError as error:
         await message.answer(error.message)
         return
-    await state.update_data(options=options, is_anonymous=True, allows_multiple_answers=False)
+    await state.update_data(options=options, is_anonymous=False, allows_multiple_answers=True)
     await state.set_state(PollCreation.settings)
-    await message.answer(texts.ASK_SETTINGS, reply_markup=settings_kb(True, False))
+    await message.answer(texts.ASK_SETTINGS, reply_markup=settings_kb(False, True))
 
 @router.callback_query(PollCreation.settings, SettingsCb.filter())
 async def cb_settings(
