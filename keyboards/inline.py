@@ -1,5 +1,5 @@
 from aiogram.filters.callback_data import CallbackData
-from aiogram.types import InlineKeyboardMarkup
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 import texts
@@ -36,6 +36,15 @@ class PollCardCb(CallbackData, prefix="pc"):
     poll_id: int
     action: str  # show | pause | resume
     expanded: bool  # view to render after the action
+
+
+class ListCb(CallbackData, prefix="l"):
+    action: str  # page | search | reset
+    page: int = 0
+
+
+class BackToListCb(CallbackData, prefix="bl"):
+    poll_id: int  # the list opens on the page with this poll
 
 
 def main_menu_kb() -> InlineKeyboardMarkup:
@@ -96,7 +105,36 @@ def poll_card_kb(poll: Poll, expanded: bool = False) -> InlineKeyboardMarkup:
         )
     builder.button(text=texts.BTN_CANCEL_POLL, callback_data=CancelPollCb(poll_id=poll.id, step="ask"))
     builder.adjust(2)
+    builder.row(_back_button(poll.id))
     return builder.as_markup()
+
+
+def _back_button(poll_id: int) -> InlineKeyboardButton:
+    return InlineKeyboardButton(text=texts.BTN_BACK_TO_LIST, callback_data=BackToListCb(poll_id=poll_id).pack())
+
+
+def back_to_list_kb(poll_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[[_back_button(poll_id)]])
+
+
+def poll_list_kb(items: list[tuple[int, str]], page: int, pages: int, is_search: bool) -> InlineKeyboardMarkup:
+    def button(text: str, data: CallbackData) -> InlineKeyboardButton:
+        return InlineKeyboardButton(text=text, callback_data=data.pack())
+
+    rows = [
+        [button(label, PollCardCb(poll_id=poll_id, action="show", expanded=False))] for poll_id, label in items
+    ]
+    if pages > 1:
+        nav = [button(f"{page + 1}/{pages}", ListCb(action="page", page=page))]
+        if page > 0:
+            nav.insert(0, button("⬅️", ListCb(action="page", page=page - 1)))
+        if page < pages - 1:
+            nav.append(button("➡️", ListCb(action="page", page=page + 1)))
+        rows.append(nav)
+    rows.append([button(texts.BTN_SEARCH, ListCb(action="search"))])
+    if is_search:
+        rows.append([button(texts.BTN_SEARCH_RESET, ListCb(action="reset"))])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def cancel_poll_confirm_kb(poll_id: int) -> InlineKeyboardMarkup:

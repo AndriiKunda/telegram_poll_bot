@@ -5,6 +5,8 @@ from zoneinfo import ZoneInfo
 import texts
 from database.repository import Poll, ScheduleType
 
+MAX_LABEL_QUESTION = 40
+
 
 def yes_no(value: bool) -> str:
     return texts.YES if value else texts.NO
@@ -68,6 +70,18 @@ def format_poll_card(poll: Poll, tz: ZoneInfo, titles: Mapping[int, str]) -> str
         groups=format_groups(poll.target_chat_ids, titles),
     )
     return f"{card}\n{texts.POLL_PAUSED}" if poll.is_paused else card
+
+
+def poll_button_label(poll: Poll, tz: ZoneInfo) -> str:
+    if poll.run_at is not None:
+        local = poll.run_at.astimezone(tz)
+        when = f"{texts.WEEKDAYS_SHORT[local.weekday()]} {local:%d.%m %H:%M}"
+    else:
+        when = f"{texts.WEEKDAYS_SHORT[poll.day_of_week]} {poll.time_of_day}"
+    question = " ".join(poll.question.split())
+    if len(question) > MAX_LABEL_QUESTION:
+        question = question[: MAX_LABEL_QUESTION - 1] + "…"
+    return f"{'⏸ ' if poll.is_paused else ''}{when} · {question}"
 
 
 def format_poll_details(poll: Poll, tz: ZoneInfo, titles: Mapping[int, str], next_run: datetime | None) -> str:

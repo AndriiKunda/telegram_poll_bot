@@ -4,14 +4,13 @@ import sys
 
 from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage
-from aiogram.types import BotCommand, BotCommandScopeAllPrivateChats
 
-import texts
 from config import Settings
 from database import AdminRepository, GroupRepository, PollRepository, connect
 from handlers import get_routers
 from middlewares.admin_only import AdminOnlyMiddleware
 from services.access import AccessService
+from services.commands import set_commands
 from services.group_sync import sync_groups
 from services.scheduler import PollScheduler
 
@@ -48,10 +47,7 @@ async def main() -> None:
     dp.include_routers(*get_routers())
 
     try:
-        await bot.set_my_commands(
-            [BotCommand(command=name, description=description) for name, description in texts.COMMANDS.items()],
-            scope=BotCommandScopeAllPrivateChats(),
-        )
+        await set_commands(bot, settings.owner_ids)
         await sync_groups(bot, groups, settings.group_id)
         poll_scheduler.start()
         await poll_scheduler.restore_jobs()

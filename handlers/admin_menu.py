@@ -1,6 +1,5 @@
 from aiogram import F, Router
 from aiogram.enums import ChatType
-from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
@@ -9,7 +8,15 @@ import texts
 from config import Settings
 from database.groups import GroupRepository
 from database.repository import Poll, PollRepository, PollStatus
-from keyboards.inline import CancelPollCb, MenuCb, PollCardCb, cancel_poll_confirm_kb, main_menu_kb, poll_card_kb
+from handlers.poll_list import edit_card
+from keyboards.inline import (
+    CancelPollCb,
+    PollCardCb,
+    back_to_list_kb,
+    cancel_poll_confirm_kb,
+    main_menu_kb,
+    poll_card_kb,
+)
 from services.formatting import format_datetime, format_poll_card, format_poll_details
 from services.access import Role
 from services.scheduler import PollScheduler
@@ -29,38 +36,6 @@ async def cmd_help(message: Message, role: Role) -> None:
     await message.answer(texts.HELP + (texts.HELP_OWNER if role is Role.OWNER else ""))
 
 
-async def send_active_polls(
-    message: Message,
-    repo: PollRepository,
-    groups: GroupRepository,
-    settings: Settings,
-) -> None:
-    polls = await repo.list_active()
-    if not polls:
-        await message.answer(texts.NO_ACTIVE_POLLS)
-        return
-    titles = await groups.titles({chat_id for poll in polls for chat_id in poll.target_chat_ids})
-    for poll in polls:
-        await message.answer(format_poll_card(poll, settings.tz, titles), reply_markup=poll_card_kb(poll))
-
-
-@router.message(Command("list"))
-async def cmd_list(message: Message, repo: PollRepository, groups: GroupRepository, settings: Settings) -> None:
-    await send_active_polls(message, repo, groups, settings)
-
-
-@router.callback_query(MenuCb.filter(F.action == "list"))
-async def cb_list(
-    callback: CallbackQuery,
-    repo: PollRepository,
-    groups: GroupRepository,
-    settings: Settings,
-) -> None:
-    await callback.answer()
-    if isinstance(callback.message, Message):
-        await send_active_polls(callback.message, repo, groups, settings)
-
-
 async def _show_card(
     message: Message,
     poll: Poll,
@@ -74,12 +49,7 @@ async def _show_card(
         text = format_poll_details(poll, settings.tz, titles, poll_scheduler.next_run_time(poll.id))
     else:
         text = format_poll_card(poll, settings.tz, titles)
-    try:
-        await message.edit_text(text, reply_markup=poll_card_kb(poll, expanded))
-    except TelegramBadRequest as error:
-        # A double tap renders the same card twice, Telegram rejects the second edit.
-        if "message is not modified" not in error.message:
-            raise
+    await edit_card(message, text, poll_card_kb(poll, expanded))
 
 
 @router.callback_query(PollCardCb.filter())
@@ -102,7 +72,7 @@ async def cb_poll_card(
 
     poll = await repo.get_poll(poll_id)
     if poll is None or poll.status is not PollStatus.ACTIVE:
-        await message.edit_reply_markup(reply_markup=None)
+        await edit_card(message, texts.POLL_NOT_ACTIVE, back_to_list_kb(poll_id))
         await callback.answer(texts.POLL_NOT_ACTIVE)
         return
 
@@ -138,7 +108,7 @@ async def cb_cancel_poll(
     elif callback_data.step == "no":
         poll = await repo.get_poll(poll_id)
         if poll is None or poll.status is not PollStatus.ACTIVE:
-            await message.edit_reply_markup(reply_markup=None)
+            await edit_card(message, texts.POLL_NOT_ACTIVE, back_to_list_kb(poll_id))
             await callback.answer(texts.POLL_NOT_ACTIVE)
             return
         await _show_card(message, poll, False, groups, settings, poll_scheduler)
@@ -146,7 +116,7 @@ async def cb_cancel_poll(
         cancelled = await repo.update_status(poll_id, PollStatus.CANCELLED, expected_status=PollStatus.ACTIVE)
         poll_scheduler.remove_poll_job(poll_id)
         status_line = texts.POLL_CANCELLED if cancelled else texts.POLL_NOT_ACTIVE
-        await message.edit_text(f"{message.text}\n\n{status_line}", reply_markup=None)
+        await message.edit_text(f"{message.text}\n\n{status_line}", reply_markup=back_to_list_kb(poll_id))
     await callback.answer()
 
 

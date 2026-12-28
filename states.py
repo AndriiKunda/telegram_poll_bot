@@ -10,3 +10,7 @@ class PollCreation(StatesGroup):
     day_of_week = State()
     time = State()
     confirm = State()
+
+
+class PollSearch(StatesGroup):
+    query = State()

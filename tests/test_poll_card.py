@@ -92,7 +92,7 @@ async def test_only_active_weekly_can_be_paused(repo: PollRepository, groups: Gr
     assert not await repo.set_paused(cancelled, True)
     poll = await repo.get_poll(once)
     assert poll is not None
-    assert labels(poll_card_kb(poll)) == [texts.BTN_DETAILS, texts.BTN_CANCEL_POLL]
+    assert labels(poll_card_kb(poll)) == [texts.BTN_DETAILS, texts.BTN_CANCEL_POLL, texts.BTN_BACK_TO_LIST]
 
 
 async def test_details_show_options_and_next_run(repo: PollRepository, press: Any, scheduler: PollScheduler) -> None:
@@ -104,7 +104,7 @@ async def test_details_show_options_and_next_run(repo: PollRepository, press: An
     call = callback.message.edit_text.await_args
     assert "1. A" in call.args[0] and "2. B" in call.args[0]
     assert "Наступна відправка: Ср, " in call.args[0] and "18:30" in call.args[0]
-    assert labels(call.kwargs["reply_markup"]) == [texts.BTN_BRIEF, texts.BTN_PAUSE, texts.BTN_CANCEL_POLL]
+    assert labels(call.kwargs["reply_markup"]) == [texts.BTN_BRIEF, texts.BTN_PAUSE, texts.BTN_CANCEL_POLL, texts.BTN_BACK_TO_LIST]
 
 
 async def test_pause_and_resume(
@@ -154,4 +154,4 @@ async def test_declined_cancel_restores_card_buttons(repo: PollRepository, group
     poll_id = await add_poll(repo, ScheduleType.WEEKLY)
     callback = await press(CancelPollCb(poll_id=poll_id, step="no"))
     markup = callback.message.edit_text.await_args.kwargs["reply_markup"]
-    assert labels(markup) == [texts.BTN_DETAILS, texts.BTN_PAUSE, texts.BTN_CANCEL_POLL]
+    assert labels(markup) == [texts.BTN_DETAILS, texts.BTN_PAUSE, texts.BTN_CANCEL_POLL, texts.BTN_BACK_TO_LIST]
