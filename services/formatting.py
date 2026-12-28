@@ -56,11 +56,31 @@ def format_summary(
     )
 
 
+def _poll_schedule(poll: Poll, tz: ZoneInfo) -> str:
+    return format_schedule(poll.schedule_type, poll.day_of_week, poll.time_of_day, poll.run_at, tz)
+
+
 def format_poll_card(poll: Poll, tz: ZoneInfo, titles: Mapping[int, str]) -> str:
-    schedule = format_schedule(poll.schedule_type, poll.day_of_week, poll.time_of_day, poll.run_at, tz)
-    return texts.POLL_CARD.format(
+    card = texts.POLL_CARD.format(
         poll_id=poll.id,
         question=poll.question,
-        schedule=schedule,
+        schedule=_poll_schedule(poll, tz),
         groups=format_groups(poll.target_chat_ids, titles),
     )
+    return f"{card}\n{texts.POLL_PAUSED}" if poll.is_paused else card
+
+
+def format_poll_details(poll: Poll, tz: ZoneInfo, titles: Mapping[int, str], next_run: datetime | None) -> str:
+    summary = format_summary(
+        poll.question,
+        poll.options,
+        poll.is_anonymous,
+        poll.allows_multiple_answers,
+        format_groups(poll.target_chat_ids, titles),
+        _poll_schedule(poll, tz),
+    )
+    if poll.is_paused:
+        state = texts.POLL_PAUSED
+    else:
+        state = texts.NEXT_RUN.format(date=format_datetime(next_run, tz) if next_run else "—")
+    return f"#{poll.id}\n{summary}\n{state}"

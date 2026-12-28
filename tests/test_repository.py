@@ -43,7 +43,8 @@ async def test_init_creates_tables_and_is_idempotent(tmp_path: Path) -> None:
         columns = {row[1] for row in await cursor.fetchall()}
     await second.close()
     assert {"polls", "poll_sends", "groups", "poll_groups", "admins", "invites"} <= tables
-    assert version == 2
+    assert version == 3
+    assert "is_paused" in columns
     assert "target_chat_id" not in columns
 
 
@@ -69,6 +70,7 @@ async def test_migration_from_v1(tmp_path: Path) -> None:
 
     assert [poll.target_chat_ids for poll in polls] == [[-5587389420], [-5587389420], [-1009]]
     assert {group.chat_id for group in migrated_groups} == {-5587389420, -1009}
+    assert not any(poll.is_paused for poll in polls)
     assert all(group.status is GroupStatus.ACTIVE and group.title == "" for group in migrated_groups)
 
 

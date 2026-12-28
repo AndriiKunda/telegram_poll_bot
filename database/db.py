@@ -66,7 +66,7 @@ CREATE TABLE IF NOT EXISTS invites (
 );
 """
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 async def _user_version(conn: aiosqlite.Connection) -> int:
@@ -75,11 +75,14 @@ async def _user_version(conn: aiosqlite.Connection) -> int:
     return int(row[0]) if row else 0
 
 
+async def _poll_columns(conn: aiosqlite.Connection) -> set[str]:
+    async with conn.execute("PRAGMA table_info(polls)") as cursor:
+        return {row[1] for row in await cursor.fetchall()}
+
+
 async def _migrate_to_v2(conn: aiosqlite.Connection) -> None:
     await conn.executescript(SCHEMA_V2)
-    async with conn.execute("PRAGMA table_info(polls)") as cursor:
-        columns = {row[1] for row in await cursor.fetchall()}
-    if "target_chat_id" in columns:
+    if "target_chat_id" in await _poll_columns(conn):
         now = datetime.now(timezone.utc).isoformat()
         await conn.execute(
             """
@@ -90,13 +93,21 @@ async def _migrate_to_v2(conn: aiosqlite.Connection) -> None:
         )
         await conn.execute("INSERT OR IGNORE INTO poll_groups (poll_id, chat_id) SELECT id, target_chat_id FROM polls")
         await conn.execute("ALTER TABLE polls DROP COLUMN target_chat_id")
-    await conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+    await conn.execute("PRAGMA user_version = 2")
+
+
+async def _migrate_to_v3(conn: aiosqlite.Connection) -> None:
+    if "is_paused" not in await _poll_columns(conn):
+        await conn.execute("ALTER TABLE polls ADD COLUMN is_paused INTEGER NOT NULL DEFAULT 0")
+    await conn.execute("PRAGMA user_version = 3")
 
 
 async def init_db(conn: aiosqlite.Connection) -> None:
     await conn.executescript(SCHEMA_V1)
     if await _user_version(conn) < 2:
         await _migrate_to_v2(conn)
+    if await _user_version(conn) < 3:
+        await _migrate_to_v3(conn)
     await conn.commit()
 
 

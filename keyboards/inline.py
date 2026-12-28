@@ -3,6 +3,7 @@ from aiogram.types import InlineKeyboardMarkup
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 import texts
+from database.repository import Poll, ScheduleType
 from services.formatting import yes_no
 
 
@@ -29,6 +30,12 @@ class ConfirmCb(CallbackData, prefix="c"):
 class CancelPollCb(CallbackData, prefix="cp"):
     poll_id: int
     step: str  # ask | yes | no
+
+
+class PollCardCb(CallbackData, prefix="pc"):
+    poll_id: int
+    action: str  # show | pause | resume
+    expanded: bool  # view to render after the action
 
 
 def main_menu_kb() -> InlineKeyboardMarkup:
@@ -74,9 +81,21 @@ def confirm_kb() -> InlineKeyboardMarkup:
     return builder.as_markup()
 
 
-def cancel_poll_kb(poll_id: int) -> InlineKeyboardMarkup:
+def poll_card_kb(poll: Poll, expanded: bool = False) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
-    builder.button(text=texts.BTN_CANCEL_POLL, callback_data=CancelPollCb(poll_id=poll_id, step="ask"))
+    builder.button(
+        text=texts.BTN_BRIEF if expanded else texts.BTN_DETAILS,
+        callback_data=PollCardCb(poll_id=poll.id, action="show", expanded=not expanded),
+    )
+    if poll.schedule_type is ScheduleType.WEEKLY:
+        builder.button(
+            text=texts.BTN_RESUME if poll.is_paused else texts.BTN_PAUSE,
+            callback_data=PollCardCb(
+                poll_id=poll.id, action="resume" if poll.is_paused else "pause", expanded=expanded
+            ),
+        )
+    builder.button(text=texts.BTN_CANCEL_POLL, callback_data=CancelPollCb(poll_id=poll.id, step="ask"))
+    builder.adjust(2)
     return builder.as_markup()
 
 

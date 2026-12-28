@@ -49,6 +49,7 @@ class Poll:
     created_at: datetime
     last_sent_at: datetime | None
     last_error: str | None
+    is_paused: bool
 
 
 def _to_iso(value: datetime | None) -> str | None:
@@ -84,6 +85,7 @@ def _row_to_poll(row: aiosqlite.Row, target_chat_ids: list[int]) -> Poll:
         created_at=datetime.fromisoformat(row["created_at"]),
         last_sent_at=_from_iso(row["last_sent_at"]),
         last_error=row["last_error"],
+        is_paused=bool(row["is_paused"]),
     )
 
 
@@ -166,6 +168,15 @@ class PollRepository:
             query += " AND status = ?"
             params.append(expected_status.value)
         cursor = await self._conn.execute(query, params)
+        await self._conn.commit()
+        return cursor.rowcount > 0
+
+    async def set_paused(self, poll_id: int, paused: bool) -> bool:
+        """Pause or resume an active weekly poll. Returns False if the poll can't be paused."""
+        cursor = await self._conn.execute(
+            "UPDATE polls SET is_paused = ? WHERE id = ? AND status = ? AND schedule_type = ?",
+            (int(paused), poll_id, PollStatus.ACTIVE.value, ScheduleType.WEEKLY.value),
+        )
         await self._conn.commit()
         return cursor.rowcount > 0
 

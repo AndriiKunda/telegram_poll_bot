@@ -46,7 +46,7 @@ async def _send_with_retry(
 ) -> Message | None:
     """Send to one group. Follows a group->supergroup migration and retries once after RetryAfter.
 
-    Returns None if the poll was cancelled while waiting.
+    Returns None if the poll was cancelled or paused while waiting.
     """
     try:
         return await _send(bot, poll, chat_id)
@@ -58,7 +58,7 @@ async def _send_with_retry(
         logger.warning("Poll %s: flood control, retrying in %s s", poll.id, error.retry_after)
         await asyncio.sleep(error.retry_after)
     fresh = await repo.get_poll(poll.id)
-    if fresh is None or fresh.status is not PollStatus.ACTIVE:
+    if fresh is None or fresh.status is not PollStatus.ACTIVE or fresh.is_paused:
         logger.info("Poll %s is no longer active after waiting, skipping", poll.id)
         return None
     return await _send(bot, fresh, chat_id)
@@ -72,8 +72,8 @@ async def _publish(
     poll_id: int,
 ) -> None:
     poll = await repo.get_poll(poll_id)
-    if poll is None or poll.status is not PollStatus.ACTIVE:
-        logger.info("Poll %s is not active, skipping send", poll_id)
+    if poll is None or poll.status is not PollStatus.ACTIVE or poll.is_paused:
+        logger.info("Poll %s is not active or is paused, skipping send", poll_id)
         return
 
     sent = 0

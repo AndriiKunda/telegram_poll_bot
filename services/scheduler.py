@@ -95,6 +95,8 @@ class PollScheduler:
         logger.info("Restored %d active poll(s)", len(polls))
 
     async def _restore_one(self, poll: Poll, now: datetime) -> None:
+        if poll.is_paused:
+            return
         if poll.schedule_type is ScheduleType.WEEKLY:
             self.add_poll_job(poll)
             return
