@@ -14,3 +14,12 @@ class PollCreation(StatesGroup):
 
 class PollSearch(StatesGroup):
     query = State()
+
+
+class PollEditor(StatesGroup):
+    menu = State()
+    question = State()
+    options = State()
+    day = State()
+    time = State()
+    groups = State()

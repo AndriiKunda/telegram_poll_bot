@@ -33,7 +33,7 @@ from services.formatting import (
 from services.scheduler import PollScheduler
 from services.scheduling import compute_run_at, format_time_of_day, parse_time_of_day
 from services.validation import ValidationError, parse_time, validate_options, validate_question
-from states import PollCreation
+from states import PollCreation, PollEditor
 
 router = Router(name="poll_creation")
 
@@ -47,7 +47,7 @@ BUTTON_STATES = (
 )
 
 
-def _run_at_for(data: dict[str, object], settings: Settings) -> datetime | None:
+def run_at_for(data: dict[str, object], settings: Settings) -> datetime | None:
     if data["schedule_type"] != ScheduleType.ONCE.value:
         return None
     return compute_run_at(
@@ -58,17 +58,17 @@ def _run_at_for(data: dict[str, object], settings: Settings) -> datetime | None:
     )
 
 
-async def _active_groups(groups: GroupRepository) -> list[tuple[int, str]]:
+async def active_groups(groups: GroupRepository) -> list[tuple[int, str]]:
     return [(group.chat_id, group_title(group.chat_id, group.title)) for group in await groups.list()]
 
 
-async def _summary(data: dict[str, object], settings: Settings, groups: GroupRepository) -> str:
+async def summary_for(data: dict[str, object], settings: Settings, groups: GroupRepository) -> str:
     chat_ids = list(data["selected_groups"])  # type: ignore[call-overload]
     schedule = format_schedule(
         ScheduleType(data["schedule_type"]),
         int(data["day_of_week"]),
         str(data["time_of_day"]),
-        _run_at_for(data, settings),
+        run_at_for(data, settings),
         settings.tz,
     )
     return format_summary(
@@ -84,6 +84,11 @@ async def _summary(data: dict[str, object], settings: Settings, groups: GroupRep
 async def cmd_cancel(message: Message, state: FSMContext) -> None:
     if await state.get_state() is None:
         await message.answer(texts.NOTHING_TO_CANCEL)
+        return
+    if (await state.get_state() or "").startswith(PollEditor.__name__):
+        await state.set_state(None)
+        await state.update_data(draft=None)
+        await message.answer(texts.EDIT_DISCARDED)
         return
     await state.clear()
     await message.answer(texts.CREATION_CANCELLED)
@@ -153,7 +158,7 @@ async def cb_settings(
             texts.SETTINGS_CHOSEN.format(anon=yes_no(is_anonymous), multi=yes_no(allows_multiple)),
             reply_markup=None,
         )
-        active = await _active_groups(groups)
+        active = await active_groups(groups)
         if not active:
             await state.clear()
             await message.answer(texts.NO_GROUPS_YET)
@@ -182,7 +187,7 @@ async def cb_groups(
     if not isinstance(message, Message):
         await callback.answer(texts.STALE_BUTTON)
         return
-    active = await _active_groups(groups)
+    active = await active_groups(groups)
     active_ids = [chat_id for chat_id, _ in active]
     data = await state.get_data()
     selected = {chat_id for chat_id in data.get("selected_groups", []) if chat_id in active_ids}
@@ -248,7 +253,7 @@ async def got_time(message: Message, state: FSMContext, settings: Settings, grou
     await state.update_data(time_of_day=format_time_of_day(time_of_day))
     await state.set_state(PollCreation.confirm)
     data = await state.get_data()
-    summary = await _summary(data, settings, groups)
+    summary = await summary_for(data, settings, groups)
     await message.answer(f"{texts.CONFIRM_HEADER}\n\n{summary}", reply_markup=confirm_kb())
 
 
@@ -282,7 +287,7 @@ async def cb_create(
         schedule_type=ScheduleType(data["schedule_type"]),
         day_of_week=int(data["day_of_week"]),
         time_of_day=str(data["time_of_day"]),
-        run_at=_run_at_for(data, settings),
+        run_at=run_at_for(data, settings),
         created_by=callback.from_user.id,
     )
     poll_id = await repo.create_poll(new_poll, datetime.now(timezone.utc))

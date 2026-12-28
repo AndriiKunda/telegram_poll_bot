@@ -126,6 +126,48 @@ class PollRepository:
         await self._conn.commit()
         return poll_id
 
+    async def update_poll(self, poll_id: int, poll: NewPoll) -> bool:
+        """Replace the content of an active poll. Returns False if it is no longer active."""
+        if not poll.target_chat_ids:
+            raise ValueError("a poll needs at least one target group")
+        try:
+            # One-time polls can't be paused, so switching to one also resumes the poll.
+            cursor = await self._conn.execute(
+                """
+                UPDATE polls SET
+                    question = ?, options = ?, is_anonymous = ?, allows_multiple_answers = ?,
+                    schedule_type = ?, day_of_week = ?, time_of_day = ?, run_at = ?,
+                    is_paused = CASE WHEN ? THEN is_paused ELSE 0 END
+                WHERE id = ? AND status = ?
+                """,
+                (
+                    poll.question,
+                    json.dumps(poll.options, ensure_ascii=False),
+                    int(poll.is_anonymous),
+                    int(poll.allows_multiple_answers),
+                    poll.schedule_type.value,
+                    poll.day_of_week,
+                    poll.time_of_day,
+                    _to_iso(poll.run_at),
+                    int(poll.schedule_type is ScheduleType.WEEKLY),
+                    poll_id,
+                    PollStatus.ACTIVE.value,
+                ),
+            )
+            if cursor.rowcount == 0:
+                await self._conn.rollback()
+                return False
+            await self._conn.execute("DELETE FROM poll_groups WHERE poll_id = ?", (poll_id,))
+            await self._conn.executemany(
+                "INSERT INTO poll_groups (poll_id, chat_id) VALUES (?, ?)",
+                [(poll_id, chat_id) for chat_id in dict.fromkeys(poll.target_chat_ids)],
+            )
+        except Exception:
+            await self._conn.rollback()
+            raise
+        await self._conn.commit()
+        return True
+
     async def _targets(self, poll_ids: list[int]) -> dict[int, list[int]]:
         targets: dict[int, list[int]] = {poll_id: [] for poll_id in poll_ids}
         if not poll_ids:

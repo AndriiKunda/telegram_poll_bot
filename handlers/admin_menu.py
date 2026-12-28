@@ -36,19 +36,22 @@ async def cmd_help(message: Message, role: Role) -> None:
     await message.answer(texts.HELP + (texts.HELP_OWNER if role is Role.OWNER else ""))
 
 
-async def _show_card(
+async def show_card(
     message: Message,
     poll: Poll,
     expanded: bool,
     groups: GroupRepository,
     settings: Settings,
     poll_scheduler: PollScheduler,
+    note: str | None = None,
 ) -> None:
     titles = await groups.titles(set(poll.target_chat_ids))
     if expanded:
         text = format_poll_details(poll, settings.tz, titles, poll_scheduler.next_run_time(poll.id))
     else:
         text = format_poll_card(poll, settings.tz, titles)
+    if note:
+        text = f"{note}\n\n{text}"
     await edit_card(message, text, poll_card_kb(poll, expanded))
 
 
@@ -84,7 +87,7 @@ async def cb_poll_card(
         poll_scheduler.add_poll_job(poll)
         next_run = poll_scheduler.next_run_time(poll_id)
         toast = texts.TOAST_RESUMED.format(date=format_datetime(next_run, settings.tz) if next_run else "—")
-    await _show_card(message, poll, callback_data.expanded, groups, settings, poll_scheduler)
+    await show_card(message, poll, callback_data.expanded, groups, settings, poll_scheduler)
     await callback.answer(toast)
 
 
@@ -111,7 +114,7 @@ async def cb_cancel_poll(
             await edit_card(message, texts.POLL_NOT_ACTIVE, back_to_list_kb(poll_id))
             await callback.answer(texts.POLL_NOT_ACTIVE)
             return
-        await _show_card(message, poll, False, groups, settings, poll_scheduler)
+        await show_card(message, poll, False, groups, settings, poll_scheduler)
     elif callback_data.step == "yes":
         cancelled = await repo.update_status(poll_id, PollStatus.CANCELLED, expected_status=PollStatus.ACTIVE)
         poll_scheduler.remove_poll_job(poll_id)

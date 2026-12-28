@@ -14,7 +14,7 @@ HELP = (
     "/new — створити нове опитування\n"
     "/list — заплановані опитування\n"
     "/find — пошук, наприклад: /find зустріч\n"
-    "/cancel — перервати створення опитування\n"
+    "/cancel — перервати створення чи редагування\n"
     "/groups — групи, у які я публікую\n"
     "/help — ця довідка\n\n"
     "Щоб додати групу, додайте мене в неї як учасника."
@@ -29,7 +29,7 @@ COMMANDS = {
     "new": "Нове опитування",
     "list": "Заплановані опитування",
     "find": "Пошук опитування",
-    "cancel": "Перервати створення",
+    "cancel": "Перервати створення чи редагування",
     "groups": "Групи",
     "help": "Довідка",
 }
@@ -119,14 +119,42 @@ ASK_SEARCH = "Надішліть слово з питання або назву 
 SEARCH_HEADER = "🔍 «{query}», знайдено: {count}"
 SEARCH_EMPTY = "🔍 За запитом «{query}» нічого не знайдено."
 SEARCH_CANCELLED = "Пошук скасовано."
-FINISH_CREATION_FIRST = "Спершу завершіть створення опитування або перервіть його: /cancel"
+FINISH_CREATION_FIRST = "Спершу завершіть створення або редагування опитування чи перервіть його: /cancel"
+
+BTN_EDIT = "✏️ Редагувати"
+BTN_COPY = "📄 Копіювати"
+EDIT_HEADER = "✏️ Редагування #{poll_id}. Оберіть, що змінити, потім «Зберегти»."
+COPY_HEADER = "📄 Копія #{poll_id}. Змініть потрібне, потім «Створити»."
+BTN_EDIT_QUESTION = "Питання"
+BTN_EDIT_OPTIONS = "Варіанти"
+BTN_EDIT_DAY = "День"
+BTN_EDIT_TIME = "Час"
+BTN_FREQUENCY = "Частота: {value}"
+BTN_EDIT_GROUPS = "Групи"
+BTN_SAVE = "💾 Зберегти"
+BTN_DISCARD = "✖️ Не зберігати"
+BTN_CREATE_COPY = "✅ Створити"
+BTN_DISCARD_COPY = "✖️ Не створювати"
+BTN_BACK = "⬅️ Назад"
+BTN_DONE = "Готово"
+EDIT_QUESTION = "Надішліть новий текст питання (до 300 символів). Зараз:\n\n{current}"
+EDIT_OPTIONS = (
+    "Надішліть усі варіанти одним повідомленням, кожен з нового рядка (від 2 до {max_options}). "
+    "Новий список замінить старий. Зараз:\n\n{current}"
+)
+EDIT_TIME = "Надішліть новий час у форматі ГГ:ХХ. Зараз: {current}"
+EDIT_DAY = "Оберіть новий день тижня."
+EDIT_GROUPS = "Позначте групи, потім «Готово»."
+POLL_SAVED = "💾 Зміни збережено."
+COPY_CREATED = "✅ Створено опитування #{poll_id}."
+EDIT_DISCARDED = "Зміни не збережено."
 
 NO_ACTIVE_POLLS = "Запланованих опитувань немає."
-BTN_CANCEL_POLL = "🗑 Скасувати"
-BTN_CANCEL_YES = "Так, скасувати"
+BTN_CANCEL_POLL = "🗑 Видалити"
+BTN_CANCEL_YES = "Так, видалити"
 BTN_CANCEL_NO = "Ні"
-POLL_CANCELLED = "🚫 Скасовано."
-POLL_NOT_ACTIVE = "Опитування вже неактивне."
+POLL_CANCELLED = "🗑 Видалено."
+POLL_NOT_ACTIVE = "Цього опитування вже немає серед запланованих."
 
 ADMIN_SEND_ERROR = "⚠️ Опитування #{poll_id} «{question}» не дійшло в деякі групи:\n{error}"
 SEND_FAILURE_LINE = "• {group}: {error}"

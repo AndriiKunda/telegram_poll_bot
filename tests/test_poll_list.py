@@ -1,77 +1,15 @@
 """Poll list: order, paging, search. Updates go through the real routers."""
 
-from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from datetime import datetime, timezone
-from typing import Any
 
-import pytest
-from aiogram import Bot, Dispatcher
-from aiogram.client.session.base import BaseSession
-from aiogram.fsm.storage.memory import MemoryStorage
-from aiogram.types import CallbackQuery, Chat, InlineKeyboardMarkup, Message, Update, User
+from aiogram.types import InlineKeyboardMarkup
 
 import texts
-from config import Settings
 from database import GroupRepository, NewPoll, PollRepository, ScheduleType
-from handlers import admin_menu, poll_creation, poll_list
 from keyboards.inline import BackToListCb, ListCb
-from services.access import Role
 from services.formatting import poll_button_label
-from tests.conftest import GROUP_A, GROUP_B, NOW
-
-USER = User(id=111, is_bot=False, first_name="A")
-CHAT = Chat(id=111, type="private")
-
-
-class RecordingSession(BaseSession):
-    def __init__(self) -> None:
-        super().__init__()
-        self.calls: list[Any] = []
-
-    async def make_request(self, bot: Bot, method: Any, timeout: int | None = None) -> Any:
-        self.calls.append(method)
-        return True
-
-    async def close(self) -> None: ...
-
-    async def stream_content(self, *args: Any, **kwargs: Any) -> Any:
-        yield b""
-
-
-class Client:
-    def __init__(self, feed: Callable[[Update], Awaitable[Any]], session: RecordingSession) -> None:
-        self._feed = feed
-        self._session = session
-
-    def _last(self) -> Any:
-        return [call for call in self._session.calls if getattr(call, "text", None)][-1]
-
-    async def text(self, text: str) -> Any:
-        message = Message(message_id=1, date=NOW, chat=CHAT, from_user=USER, text=text)
-        await self._feed(Update(update_id=1, message=message))
-        return self._last()
-
-    async def press(self, data: str) -> Any:
-        message = Message(message_id=2, date=NOW, chat=CHAT, text="old")
-        callback = CallbackQuery(id="1", from_user=USER, chat_instance="1", message=message, data=data)
-        await self._feed(Update(update_id=1, callback_query=callback))
-        return self._last()
-
-
-@pytest.fixture
-def client(repo: PollRepository, groups: GroupRepository) -> Any:
-    session = RecordingSession()
-    bot = Bot("1:x", session=session)
-    dp = Dispatcher(storage=MemoryStorage())
-    settings = Settings(_env_file=None, bot_token="1:x", owner_ids="111")  # type: ignore[call-arg]
-    dp.workflow_data.update(repo=repo, groups=groups, settings=settings, poll_scheduler=None, role=Role.OWNER)
-    routers = [admin_menu.router, poll_list.router, poll_creation.router, admin_menu.fallback_router]
-    dp.include_routers(*routers)
-    yield Client(lambda update: dp.feed_update(bot, update), session)
-    for router in routers:  # module-level routers can only have one parent
-        router._parent_router = None
-
+from tests.conftest import GROUP_A, GROUP_B, NOW, Client
 
 async def add(repo: PollRepository, question: str, day: int = 0, time: str = "10:00", group: int = GROUP_A) -> int:
     return await repo.create_poll(

@@ -1,3 +1,5 @@
+from typing import Any
+
 from aiogram.filters.callback_data import CallbackData
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from aiogram.utils.keyboard import InlineKeyboardBuilder
@@ -45,6 +47,16 @@ class ListCb(CallbackData, prefix="l"):
 
 class BackToListCb(CallbackData, prefix="bl"):
     poll_id: int  # the list opens on the page with this poll
+
+
+class EditStartCb(CallbackData, prefix="es"):
+    poll_id: int
+    is_copy: bool
+
+
+class EditorCb(CallbackData, prefix="e"):
+    draft_id: int
+    action: str  # question | options | anon | multi | day | time | type | groups | back | save | discard
 
 
 def main_menu_kb() -> InlineKeyboardMarkup:
@@ -103,14 +115,50 @@ def poll_card_kb(poll: Poll, expanded: bool = False) -> InlineKeyboardMarkup:
                 poll_id=poll.id, action="resume" if poll.is_paused else "pause", expanded=expanded
             ),
         )
-    builder.button(text=texts.BTN_CANCEL_POLL, callback_data=CancelPollCb(poll_id=poll.id, step="ask"))
     builder.adjust(2)
+    builder.row(
+        _button(texts.BTN_EDIT, EditStartCb(poll_id=poll.id, is_copy=False)),
+        _button(texts.BTN_COPY, EditStartCb(poll_id=poll.id, is_copy=True)),
+    )
+    builder.row(_button(texts.BTN_CANCEL_POLL, CancelPollCb(poll_id=poll.id, step="ask")))
     builder.row(_back_button(poll.id))
     return builder.as_markup()
 
 
+def _button(text: str, data: CallbackData) -> InlineKeyboardButton:
+    return InlineKeyboardButton(text=text, callback_data=data.pack())
+
+
 def _back_button(poll_id: int) -> InlineKeyboardButton:
-    return InlineKeyboardButton(text=texts.BTN_BACK_TO_LIST, callback_data=BackToListCb(poll_id=poll_id).pack())
+    return _button(texts.BTN_BACK_TO_LIST, BackToListCb(poll_id=poll_id))
+
+
+def editor_kb(draft: dict[str, Any]) -> InlineKeyboardMarkup:
+    def button(text: str, action: str) -> InlineKeyboardButton:
+        return _button(text, EditorCb(draft_id=draft["id"], action=action))
+
+    is_weekly = draft["schedule_type"] == ScheduleType.WEEKLY.value
+    frequency = texts.BTN_WEEKLY if is_weekly else texts.BTN_ONCE
+    save = texts.BTN_CREATE_COPY if draft["is_copy"] else texts.BTN_SAVE
+    discard = texts.BTN_DISCARD_COPY if draft["is_copy"] else texts.BTN_DISCARD
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [button(texts.BTN_EDIT_QUESTION, "question"), button(texts.BTN_EDIT_OPTIONS, "options")],
+            [button(texts.BTN_EDIT_DAY, "day"), button(texts.BTN_EDIT_TIME, "time")],
+            [button(texts.BTN_FREQUENCY.format(value=frequency.lower()), "type")],
+            [button(texts.BTN_ANON.format(value=yes_no(draft["is_anonymous"])), "anon")],
+            [button(texts.BTN_MULTI.format(value=yes_no(draft["allows_multiple_answers"])), "multi")],
+            [button(texts.BTN_EDIT_GROUPS, "groups")],
+            [button(save, "save"), button(discard, "discard")],
+        ]
+    )
+
+
+def editor_back_kb(draft_id: int, markup: InlineKeyboardMarkup | None = None) -> InlineKeyboardMarkup:
+    """The given keyboard, if any, plus a row that returns to the editor menu."""
+    rows = list(markup.inline_keyboard) if markup else []
+    rows.append([_button(texts.BTN_BACK, EditorCb(draft_id=draft_id, action="back"))])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def back_to_list_kb(poll_id: int) -> InlineKeyboardMarkup:
@@ -118,22 +166,19 @@ def back_to_list_kb(poll_id: int) -> InlineKeyboardMarkup:
 
 
 def poll_list_kb(items: list[tuple[int, str]], page: int, pages: int, is_search: bool) -> InlineKeyboardMarkup:
-    def button(text: str, data: CallbackData) -> InlineKeyboardButton:
-        return InlineKeyboardButton(text=text, callback_data=data.pack())
-
     rows = [
-        [button(label, PollCardCb(poll_id=poll_id, action="show", expanded=False))] for poll_id, label in items
+        [_button(label, PollCardCb(poll_id=poll_id, action="show", expanded=False))] for poll_id, label in items
     ]
     if pages > 1:
-        nav = [button(f"{page + 1}/{pages}", ListCb(action="page", page=page))]
+        nav = [_button(f"{page + 1}/{pages}", ListCb(action="page", page=page))]
         if page > 0:
-            nav.insert(0, button("⬅️", ListCb(action="page", page=page - 1)))
+            nav.insert(0, _button("⬅️", ListCb(action="page", page=page - 1)))
         if page < pages - 1:
-            nav.append(button("➡️", ListCb(action="page", page=page + 1)))
+            nav.append(_button("➡️", ListCb(action="page", page=page + 1)))
         rows.append(nav)
-    rows.append([button(texts.BTN_SEARCH, ListCb(action="search"))])
+    rows.append([_button(texts.BTN_SEARCH, ListCb(action="search"))])
     if is_search:
-        rows.append([button(texts.BTN_SEARCH_RESET, ListCb(action="reset"))])
+        rows.append([_button(texts.BTN_SEARCH_RESET, ListCb(action="reset"))])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -172,7 +217,9 @@ def _short(title: str) -> str:
     return title if len(title) <= MAX_BUTTON_TITLE else title[: MAX_BUTTON_TITLE - 1] + "…"
 
 
-def group_pick_kb(groups: list[tuple[int, str]], selected: set[int]) -> InlineKeyboardMarkup:
+def group_pick_kb(
+    groups: list[tuple[int, str]], selected: set[int], done_text: str = texts.BTN_NEXT
+) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     for chat_id, title in groups:
         template = texts.BTN_GROUP_ON if chat_id in selected else texts.BTN_GROUP_OFF
@@ -181,7 +228,7 @@ def group_pick_kb(groups: list[tuple[int, str]], selected: set[int]) -> InlineKe
             callback_data=GroupPickCb(chat_id=chat_id, action="toggle"),
         )
     builder.button(text=texts.BTN_ALL_GROUPS, callback_data=GroupPickCb(chat_id=0, action="all"))
-    builder.button(text=texts.BTN_NEXT, callback_data=GroupPickCb(chat_id=0, action="next"))
+    builder.button(text=done_text, callback_data=GroupPickCb(chat_id=0, action="next"))
     builder.adjust(1)
     return builder.as_markup()
 
