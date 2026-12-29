@@ -1,6 +1,6 @@
 # 📊 Telegram Poll Scheduler Bot
 
-[![Tests](https://github.com/Octopus663/telegram_poll_bot/actions/workflows/tests.yml/badge.svg)](https://github.com/Octopus663/telegram_poll_bot/actions/workflows/tests.yml)
+[![Tests](https://github.com/AndriiKunda/telegram_poll_bot/actions/workflows/tests.yml/badge.svg)](https://github.com/AndriiKunda/telegram_poll_bot/actions/workflows/tests.yml)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 ![aiogram 3](https://img.shields.io/badge/aiogram-3-2CA5E0)
 
@@ -41,7 +41,7 @@
 3. Завантажте код і створіть файл налаштувань:
 
    ```bash
-   git clone https://github.com/Octopus663/telegram_poll_bot.git
+   git clone https://github.com/AndriiKunda/telegram_poll_bot.git
    cd telegram_poll_bot
    cp .env.example .env
    ```
