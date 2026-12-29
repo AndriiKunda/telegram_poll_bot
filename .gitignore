@@ -7,3 +7,9 @@ __pycache__/
 .idea/
 .claude/
 .mcp.json
+# Local documents, not for the public repository
+DEPLOY.md
+*.docx
+# Database copies and release archives
+*.db
+*.tar.gz
