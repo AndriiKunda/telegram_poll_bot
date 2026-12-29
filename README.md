@@ -4,39 +4,43 @@
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 ![aiogram 3](https://img.shields.io/badge/aiogram-3-2CA5E0)
 
-Бот, який сам публікує опитування в Telegram-групи за розкладом: одноразово або щотижня.
-Усе керування відбувається в особистому чаті з ботом, кнопками.
+🇬🇧 English · 🇺🇦 [Українська](README.uk.md)
 
-## Можливості
+A bot that publishes polls to Telegram groups on a schedule, once or weekly.
+Everything is managed with buttons in a private chat with the bot.
 
-- **Створення за 7 кроків:** питання, варіанти, налаштування, групи, частота, день і час.
-- **Кілька груп:** одне опитування можна надсилати в одну, кілька або всі групи.
-- **Зручний список:** опитування за днем і часом, по 10 на сторінку, з пошуком за питанням або назвою групи.
-- **Редагування і копіювання:** нічого не зберігається, доки не натиснути «Зберегти» або «Створити».
-- **Пауза:** щотижневе опитування можна тимчасово зробити неактивним.
-- **Ролі:** власник запрошує адмінів одноразовим посиланням, сторонні доступу не мають.
-- **Стійкість до перезапусків:** розклад зберігається в SQLite. Якщо опитування не дійшло в групу
-  або одноразове було пропущене, поки бот не працював, адміни отримають повідомлення.
+> The bot's interface is in Ukrainian.
 
-## Команди
+## Features
 
-| Команда | Дія |
+- **7-step poll creation:** question, options, settings, groups, frequency, day and time.
+- **Multiple groups:** one poll can be sent to one, several or all groups.
+- **Convenient list:** polls sorted by day and time, 10 per page, with search by question or group name.
+- **Editing and copying:** nothing is saved until you press "Save" or "Create".
+- **Pause:** a weekly poll can be made inactive for a while.
+- **Roles:** the owner invites admins with a one-time link; nobody else has access.
+- **Restart-safe:** the schedule is stored in SQLite. If a poll failed to reach a group,
+  or a one-off poll was missed while the bot was down, admins get notified.
+
+## Commands
+
+| Command | Action |
 |---|---|
-| `/start` | Головне меню |
-| `/new` | Нове опитування |
-| `/list` | Заплановані опитування |
-| `/find слово` | Пошук за питанням або назвою групи |
-| `/groups` | Групи, у які публікує бот |
-| `/cancel` | Перервати створення, редагування чи пошук |
-| `/help` | Довідка |
-| `/invite` | Запросити адміна, посилання діє 24 години (лише власник) |
-| `/admins` | Список адмінів (лише власник) |
+| `/start` | Main menu |
+| `/new` | New poll |
+| `/list` | Scheduled polls |
+| `/find word` | Search by question or group name |
+| `/groups` | Groups the bot publishes to |
+| `/cancel` | Cancel creating, editing or searching |
+| `/help` | Help |
+| `/invite` | Invite an admin; the link is valid for 24 hours (owner only) |
+| `/admins` | List of admins (owner only) |
 
-## Швидкий старт
+## Quick start
 
-1. Створіть бота в [@BotFather](https://t.me/BotFather) і скопіюйте токен.
-2. Дізнайтеся свій Telegram ID, наприклад через [@userinfobot](https://t.me/userinfobot).
-3. Завантажте код і створіть файл налаштувань:
+1. Create a bot with [@BotFather](https://t.me/BotFather) and copy its token.
+2. Find your Telegram ID, for example via [@userinfobot](https://t.me/userinfobot).
+3. Get the code and create the settings file:
 
    ```bash
    git clone https://github.com/Octopus663/telegram_poll_bot.git
@@ -44,10 +48,10 @@
    cp .env.example .env
    ```
 
-4. Заповніть у `.env` значення `BOT_TOKEN` та `OWNER_IDS`.
-5. Запустіть бота одним зі способів нижче.
-6. Надішліть боту `/start` і додайте його в потрібні групи: він запам'ятає їх сам.
-   Якщо бота додав не адмін, бот спершу спитає дозволу в адмінів.
+4. Fill in `BOT_TOKEN` and `OWNER_IDS` in `.env`.
+5. Start the bot in one of the ways below.
+6. Send `/start` to the bot and add it to the groups you need: it registers them by itself.
+   If the bot was added by someone who isn't an admin, it asks the admins for permission first.
 
 ### Docker
 
@@ -56,11 +60,11 @@ docker compose up -d --build
 docker compose logs -f
 ```
 
-База лежить у `./data/bot.db` і зберігається після перезбірки контейнера.
+The database lives in `./data/bot.db` and survives container rebuilds.
 
-### Без Docker
+### Without Docker
 
-Потрібен Python 3.11 або новіший.
+Requires Python 3.11 or newer.
 
 ```bash
 python -m venv .venv
@@ -70,43 +74,43 @@ python bot.py
 ```
 
 > [!IMPORTANT]
-> Не запускайте два екземпляри бота з одним токеном: Telegram дозволяє лише одне з'єднання.
-> Для розробки створіть окремого тестового бота.
+> Don't run two instances of the bot with the same token: Telegram allows only one connection.
+> Create a separate test bot for development.
 
-## Налаштування
+## Configuration
 
-| Змінна | За замовчуванням | Опис |
+| Variable | Default | Description |
 |---|---|---|
-| `BOT_TOKEN` | — | Токен бота, обов'язково |
-| `OWNER_IDS` | — | Telegram ID власників через кому, обов'язково |
-| `TIMEZONE` | `Europe/Kyiv` | Часовий пояс розкладу |
-| `DB_PATH` | `data/bot.db` | Шлях до бази SQLite |
-| `MISFIRE_GRACE_SECONDS` | `300` | Скільки секунд після запланованого часу ще можна надіслати опитування |
-| `MAX_POLL_OPTIONS` | `12` | Найбільша кількість варіантів відповіді |
-| `LOG_LEVEL` | `INFO` | Рівень журналу |
+| `BOT_TOKEN` | — | Bot token, required |
+| `OWNER_IDS` | — | Comma-separated Telegram IDs of the owners, required |
+| `TIMEZONE` | `Europe/Kyiv` | Time zone of the schedule |
+| `DB_PATH` | `data/bot.db` | Path to the SQLite database |
+| `MISFIRE_GRACE_SECONDS` | `300` | How many seconds after the scheduled time a poll may still be sent |
+| `MAX_POLL_OPTIONS` | `12` | Maximum number of answer options |
+| `LOG_LEVEL` | `INFO` | Log level |
 
-Файл `.env` містить токен, тому він у `.gitignore`. Не публікуйте його.
+The `.env` file holds the token, so it is in `.gitignore`. Don't publish it.
 
-## Розробка
+## Development
 
 ```bash
 python -m pytest
 ```
 
-Тести не потребують токена і нічого не надсилають у Telegram. GitHub Actions запускає їх
-на кожен Pull Request і після злиття в `main`.
+The tests need no token and send nothing to Telegram. GitHub Actions runs them
+on every pull request and after merging into `main`.
 
 ```text
-bot.py          точка входу
-config.py       налаштування з .env
-texts.py        усі тексти бота
-handlers/       команди й кнопки
-keyboards/      клавіатури
-middlewares/    перевірка доступу
-services/       розклад, публікація, форматування, перевірка введення
-database/       SQLite: схема, міграції, запити
-tests/          тести
+bot.py          entry point
+config.py       settings from .env
+texts.py        all bot texts
+handlers/       commands and buttons
+keyboards/      keyboards
+middlewares/    access checks
+services/       scheduling, publishing, formatting, input validation
+database/       SQLite: schema, migrations, queries
+tests/          tests
 ```
 
-**Технології:** [aiogram](https://docs.aiogram.dev/) · [APScheduler](https://apscheduler.readthedocs.io/) ·
+**Stack:** [aiogram](https://docs.aiogram.dev/) · [APScheduler](https://apscheduler.readthedocs.io/) ·
 [aiosqlite](https://aiosqlite.omnilib.dev/) · [pydantic-settings](https://docs.pydantic.dev/latest/concepts/pydantic_settings/)
