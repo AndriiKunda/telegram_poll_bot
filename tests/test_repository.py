@@ -52,7 +52,7 @@ async def test_migration_from_v1(tmp_path: Path) -> None:
     path = tmp_path / "old.db"
     old = sqlite3.connect(path)
     old.executescript(SCHEMA_V1)
-    for chat_id in (-5587389420, -5587389420, -1009):
+    for chat_id in (-5000000001, -5000000001, -1009):
         old.execute(
             "INSERT INTO polls (target_chat_id, question, options, schedule_type, day_of_week, time_of_day,"
             " created_by, created_at) VALUES (?, 'Q', ?, 'weekly', 6, '15:00', 1, ?)",
@@ -68,8 +68,8 @@ async def test_migration_from_v1(tmp_path: Path) -> None:
     migrated_groups = await groups.list()
     await conn.close()
 
-    assert [poll.target_chat_ids for poll in polls] == [[-5587389420], [-5587389420], [-1009]]
-    assert {group.chat_id for group in migrated_groups} == {-5587389420, -1009}
+    assert [poll.target_chat_ids for poll in polls] == [[-5000000001], [-5000000001], [-1009]]
+    assert {group.chat_id for group in migrated_groups} == {-5000000001, -1009}
     assert not any(poll.is_paused for poll in polls)
     assert all(group.status is GroupStatus.ACTIVE and group.title == "" for group in migrated_groups)
 
